@@ -5,9 +5,6 @@ export function Rooms({ setModal }) {
         <div>
           <p className="eyebrow">PROPERTY MANAGEMENT</p>
           <h1>Room status</h1>
-          <p className="muted">
-            A real-time view of every room at Seaside House.
-          </p>
         </div>
         <button className="new-btn">+ Block room</button>
       </div>
@@ -33,7 +30,6 @@ function Floor({ floor, setModal }) {
     <div className="floor">
       <div className="floor-label">
         Floor {floor}
-        <small>12 rooms</small>
       </div>
       <div className="mini-rooms">
         {Array.from({ length: 12 }, (_, index) => {

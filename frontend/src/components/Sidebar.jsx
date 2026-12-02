@@ -1,9 +1,9 @@
 const navigationItems = [
-  ["overview", "Home", "Overview"],
-  ["rooms", "Grid", "Room status"],
-  ["reservations", "List", "Reservations"],
-  ["guests", "Guests", "Guests"],
-  ["billing", "Bill", "Billing"],
+  ["overview", "⌂", "Overview"],
+  ["rooms", "▦", "Room status"],
+  ["reservations", "☷", "Reservations"],
+  ["guests", "♙", "Guests"],
+  ["billing", "$", "Billing"],
 ];
 
 export function Sidebar({ active, setActive }) {
@@ -16,10 +16,6 @@ export function Sidebar({ active, setActive }) {
           <br />
           <b>HOTELS</b>
         </span>
-      </div>
-      <div className="property">
-        <span>SEASIDE HOUSE</span>
-        <i>v</i>
       </div>
       <nav className="nav">
         {navigationItems.map(([id, icon, label]) => (
