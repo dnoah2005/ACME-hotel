@@ -1,50 +1,11 @@
-const navigationItems = [
-  ["overview", "⌂", "Overview"],
-  ["rooms", "▦", "Room status"],
-  ["reservations", "☷", "Reservations"],
-  ["guests", "♙", "Guests"],
-  ["billing", "$", "Billing"],
-];
-
-export function Sidebar({ active, setActive }) {
-  return (
-    <aside className="sidebar">
-      <div className="brand">
-        <span className="brand-mark">A</span>
-        <span>
-          ACME
-          <br />
-          <b>HOTELS</b>
-        </span>
-      </div>
-      <nav className="nav">
-        {navigationItems.map(([id, icon, label]) => (
-          <button
-            key={id}
-            onClick={() => setActive(id)}
-            className={active === id ? "active" : ""}
-          >
-            <span className="icon">{icon}</span>
-            {label}
-          </button>
-        ))}
-      </nav>
-      <div className="side-bottom">
-        <button>
-          <span className="icon">?</span>Help center
-        </button>
-        <button>
-          <span className="icon">Settings</span>Front desk settings
-        </button>
-        <div className="profile">
-          <div className="avatar">AM</div>
-          <div>
-            <b>Alex Morgan</b>
-            <small>Front desk</small>
-          </div>
-          <span>v</span>
-        </div>
-      </div>
-    </aside>
-  );
+export function Sidebar({ active, setActive, user, signOut }) {
+  const items = [["overview", "⌂", "Overview"], ...(user.role !== "customer" ? [["rooms", "▦", "Room status"]] : []),
+    ...(user.role !== "admin" ? [["reservations", "≡", user.role === "customer" ? "My reservations" : "Reservations"]] : []),
+    ...(user.role === "employee" ? [["guests", "♧", "Guest lookup"], ["billing", "$", "Billing"]] : []),
+    ...(user.role === "admin" ? [["administration", "⚙", "Administration"]] : []), ["settings", "⚿", "Account settings"]];
+  return <aside className="sidebar"><div className="brand"><span className="brand-mark">A</span><span>ACME<br /><b>HOTELS</b></span></div>
+    <nav className="nav" aria-label="Main navigation">{items.map(([id, icon, label]) => <button title={label} key={id} className={active === id ? "active" : ""} aria-current={active === id ? "page" : undefined} onClick={() => setActive(id)}><span className="icon" aria-hidden="true">{icon}</span><span className="nav-label">{label}</span></button>)}</nav>
+    <div className="side-bottom"><button onClick={signOut}>Sign out</button><div className="profile"><div className="avatar">{user.firstName[0]}{user.lastName[0]}</div><div><b>{user.firstName} {user.lastName}</b><small>{user.role}</small></div></div></div>
+    <button className="mobile-signout" onClick={signOut} title="Sign out">Exit</button>
+  </aside>;
 }

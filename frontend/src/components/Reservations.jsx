@@ -1,81 +1,20 @@
-import { reservations } from "../data/hotelData";
+import { useState } from "react";
+import { Empty, PageHead, useHotel } from "../HotelContext";
+import { money, statusClass, total } from "../data/hotelData";
 
-const allReservations = [
-  ...reservations,
-  {
-    id: "ACM-4819",
-    guest: "David Kim",
-    room: "110",
-    dates: "Oct 25 - Oct 28",
-    amount: "$450.00",
-    status: "Checked out",
-  },
-];
-
-export function Reservations({ setModal }) {
-  return (
-    <main className="content">
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">GUEST STAYS</p>
-          <h1>Reservations</h1>
-          <p className="muted">
-            Manage upcoming, current, and past guest stays.
-          </p>
-        </div>
-        <button
-          className="new-btn"
-          onClick={() => setModal({ newReservation: true })}
-        >
-          + New reservation
-        </button>
-      </div>
-      <div className="table-panel">
-        <div className="table-filters">
-          <button className="selected">All stays</button>
-          <button>Arriving today</button>
-          <button>In house</button>
-          <button>Departing today</button>
-          <span />
-          <button>Search</button>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>RESERVATION</th>
-              <th>GUEST</th>
-              <th>ROOM</th>
-              <th>STAY</th>
-              <th>TOTAL</th>
-              <th>STATUS</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {allReservations.map((reservation) => (
-              <tr key={reservation.id}>
-                <td>
-                  <b>{reservation.id}</b>
-                </td>
-                <td>{reservation.guest}</td>
-                <td>#{reservation.room}</td>
-                <td>{reservation.dates}</td>
-                <td>{reservation.amount}</td>
-                <td>
-                  <span
-                    className={`pill ${reservation.status.toLowerCase().replace(" ", "")}`}
-                  >
-                    {reservation.status}
-                  </span>
-                </td>
-                <td>
-                  <button onClick={() => setModal(reservation)}>...</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </main>
-  );
+export function ReservationTable({ reservations }) {
+  const { setModal, day } = useHotel();
+  if (!reservations.length) return <Empty>No reservations match this view.</Empty>;
+  return <div className="table-scroll"><table><thead><tr><th>RESERVATION / GUEST</th><th>ROOM</th><th>ARRIVAL → DEPARTURE</th><th>TOTAL</th><th>STATUS</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{reservations.map((stay) => <tr key={stay.id}><td><b>{stay.guest}</b><small className="cell-sub">{stay.id}</small></td><td>#{stay.room}</td><td>{stay.start}<br />{stay.end}</td><td>{stay.status === "Cancelled" ? money(0) : money(total(stay))}</td><td><span className={`pill ${statusClass(stay.status)}`}>{stay.status}</span>{stay.status === "Checked in" && day >= stay.end && <small className="due">Checkout due · no extension</small>}{stay.status === "Upcoming" && day >= stay.end && <small className="due">Missed arrival</small>}</td><td><button className="outline" onClick={() => setModal({ type: "stay", id: stay.id })}>View stay</button></td></tr>)}</tbody></table></div>;
+}
+export function Reservations() {
+  const { state, user, day, setModal } = useHotel();
+  const [filter, setFilter] = useState("All stays");
+  const [search, setSearch] = useState("");
+  const list = state.reservations.filter((stay) => (user.role !== "customer" || stay.customerId === user.id) &&
+    `${stay.guest} ${stay.room} ${stay.id}`.toLowerCase().includes(search.toLowerCase()) &&
+    (filter === "All stays" || (filter === "Arriving today" && stay.start === day && stay.status === "Upcoming") ||
+      (filter === "In house" && stay.status === "Checked in") || (filter === "Departing / due" && stay.end <= day && stay.status === "Checked in") || stay.status === filter));
+  return <main className="content"><PageHead eyebrow="GUEST STAYS" title={user.role === "customer" ? "My reservations" : "Reservations"} description="Arrival is included; departure is excluded. Every reserved night is billed.">{user.role === "customer" && <button className="new-btn" onClick={() => setModal({ type: "new" })}>+ New reservation</button>}</PageHead>
+    <section className="table-panel"><div className="table-filters">{(user.role === "customer" ? ["All stays", "Upcoming", "Checked in", "Checked out", "Cancelled"] : ["All stays", "Arriving today", "In house", "Departing / due"]).map((name) => <button key={name} className={filter === name ? "selected" : ""} onClick={() => setFilter(name)}>{name}</button>)}<label className="filter-search"><span className="sr-only">Search reservations</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Guest, room, or reservation" /></label></div><ReservationTable reservations={[...list].reverse()} /></section></main>;
 }

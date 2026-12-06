@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/hotel.test.js",
+    "test:browser": "node tests/browser-smoke.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
