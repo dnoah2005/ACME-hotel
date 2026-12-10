@@ -141,17 +141,94 @@ public class Repository {
                 reservationId, card, total);
     }
 
+    /** Data shaped for the React client. Card and CRC values are never returned. */
+    public Map<String, Object> clientState(User requester, boolean mustChangePassword) {
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("version", 1);
+        String userWhere = requester.role() == Role.CUSTOMER ? " WHERE uid=?" : "";
+        Object[] userArgs = requester.role() == Role.CUSTOMER ? new Object[] { requester.id() } : new Object[] {};
+        state.put("users", many("SELECT * FROM users" + userWhere + " ORDER BY uid", rs -> {
+            Map<String, Object> x = new LinkedHashMap<>();
+            String card = rs.getString("cc_number");
+            x.put("id", String.valueOf(rs.getLong("uid")));
+            x.put("login", rs.getString("login"));
+            x.put("role", rs.getString("role").toLowerCase());
+            x.put("mustChangePassword", rs.getLong("uid") == requester.id() && mustChangePassword);
+            x.put("firstName", rs.getString("first_name"));
+            x.put("lastName", rs.getString("last_name"));
+            x.put("email", rs.getString("email"));
+            x.put("address", rs.getString("postal_address"));
+            x.put("cardLast4", card == null || card.length() < 4 ? null : card.substring(card.length() - 4));
+            x.put("expiry", rs.getString("card_expiration"));
+            return x;
+        }, userArgs));
+        String where = requester.role() == Role.CUSTOMER ? " WHERE r.uid=?" : "";
+        Object[] args = requester.role() == Role.CUSTOMER ? new Object[] { requester.id() } : new Object[] {};
+        state.put("reservations", many("SELECT r.*, u.first_name || ' ' || u.last_name AS guest FROM reservations r JOIN users u ON u.uid=r.uid" + where + " ORDER BY r.rid", rs -> {
+            long id = rs.getLong("rid");
+            Map<String, Object> x = new LinkedHashMap<>();
+            x.put("id", String.valueOf(id));
+            x.put("customerId", String.valueOf(rs.getLong("uid")));
+            x.put("guest", rs.getString("guest"));
+            x.put("room", rs.getString("room_number"));
+            x.put("start", rs.getObject("start_date", LocalDate.class).toString());
+            x.put("end", rs.getObject("end_date", LocalDate.class).toString());
+            x.put("status", switch (rs.getString("status")) { case "BOOKED" -> "Upcoming"; case "CHECKED_IN" -> "Checked in"; case "CHECKED_OUT" -> "Checked out"; default -> "Cancelled"; });
+            List<Map<String, Object>> nights = new ArrayList<>();
+            for (LocalDate d = rs.getObject("start_date", LocalDate.class); d.isBefore(rs.getObject("end_date", LocalDate.class)); d = d.plusDays(1)) {
+                Map<String, Object> line = new LinkedHashMap<>();
+                line.put("date", d.toString());
+                line.put("amount", priceForNight(rs.getString("room_number"), d).movePointRight(2).intValue());
+                nights.add(line);
+            }
+            x.put("nightlyRates", nights);
+            x.put("charges", many("SELECT description, amount, charged_at::date AS date FROM charges WHERE rid=? ORDER BY chid", row -> {
+                Map<String, Object> line = new LinkedHashMap<>();
+                line.put("description", row.getString("description"));
+                line.put("amount", row.getBigDecimal("amount").movePointRight(2).intValue());
+                line.put("date", row.getObject("date", LocalDate.class).toString());
+                return line;
+            }, id));
+            return x;
+        }, args));
+        state.put("rates", many("SELECT * FROM room_prices ORDER BY rpid", rs -> {
+            Map<String, Object> x = new LinkedHashMap<>();
+            x.put("id", String.valueOf(rs.getLong("rpid")));
+            x.put("room", rs.getString("room_number") == null ? "all" : rs.getString("room_number"));
+            x.put("start", rs.getObject("start_date", LocalDate.class).toString());
+            x.put("end", rs.getObject("end_date", LocalDate.class).plusDays(1).toString());
+            x.put("amount", rs.getBigDecimal("nightly_price").movePointRight(2).intValue());
+            return x;
+        }));
+        state.put("payments", many("SELECT c.*, u.cc_number, u.card_expiration FROM checkout_records c JOIN reservations r ON r.rid=c.rid JOIN users u ON u.uid=r.uid" + (requester.role() == Role.CUSTOMER ? " WHERE r.uid=?" : "") + " ORDER BY coid", rs -> {
+            String card = rs.getString("cc_number");
+            Map<String, Object> x = new LinkedHashMap<>();
+            x.put("id", String.valueOf(rs.getLong("coid")));
+            x.put("reservationId", String.valueOf(rs.getLong("rid")));
+            x.put("date", rs.getObject("checkout_date", LocalDate.class).toString());
+            x.put("total", rs.getBigDecimal("total_charge").movePointRight(2).intValue());
+            x.put("cardLast4", card == null || card.length() < 4 ? "" : card.substring(card.length() - 4));
+            x.put("expiry", rs.getString("card_expiration"));
+            return x;
+        }, args));
+        return state;
+    }
+
     private void update(String sql, Object... args) {
-        try (PreparedStatement ps = c().prepareStatement(sql)) {
+        Connection connection = c();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
             bind(ps, args);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new ApiException("Database operation failed: " + e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 
     private long insert(String sql, Object... args) {
-        try (PreparedStatement ps = c().prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        Connection connection = c();
+        try (PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             bind(ps, args);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
@@ -160,6 +237,8 @@ public class Repository {
             }
         } catch (SQLException e) {
             throw new ApiException("Database operation failed: " + e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
         throw new ApiException("Database did not return an id");
     }
@@ -170,7 +249,8 @@ public class Repository {
     }
 
     private <T> List<T> many(String sql, Mapper<T> mapper, Object... args) {
-        try (PreparedStatement ps = c().prepareStatement(sql)) {
+        Connection connection = c();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
             bind(ps, args);
             try (ResultSet rs = ps.executeQuery()) {
                 List<T> out = new ArrayList<>();
@@ -180,6 +260,8 @@ public class Repository {
             }
         } catch (SQLException e) {
             throw new ApiException("Database operation failed: " + e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 

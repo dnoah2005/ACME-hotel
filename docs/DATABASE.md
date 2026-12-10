@@ -19,17 +19,12 @@ The script runs in one transaction. It creates 60 rooms, each with a default rat
 
 | Table | Primary key | Purpose and principal relationships |
 | --- | --- | --- |
-| `user_account` | `user_id` | Unique normalized login, salted password hash, name, and role for every account |
-| `customer_profile` | `customer_id` | Email/address; one-to-one with a customer-role account |
-| `employee_profile` | `employee_id` | Employee-role account and creator reference; name lives in `user_account` |
-| `payment_profile` | `payment_profile_id` | One current masked payment profile per customer, with optional provider token |
-| `room` | `room_number` | Floor/position, generated view and bed type, and default nightly rate |
-| `room_rate_period` | `rate_period_id` | Single-room or all-room dated prices; creator and creation time |
-| `reservation` | `reservation_id` | Customer, assigned room, guest-name snapshot, date range, status, and lifecycle timestamps |
-| `reservation_night` | `(reservation_id, night_date)` | Each reserved night's quoted price, fixed at booking |
-| `guest_charge` | `charge_id` | Named service charges linked to a reservation and adding employee |
-| `checkout_record` | `checkout_id` | One final checkout per reservation; date, employee, masked card snapshot, and total |
-| `checkout_line` | `(checkout_id, line_number)` | Snapshot of nightly and service bill lines at checkout |
+| `users` | `uid` | Account login, password hash, role, name, email, address, and payment-card fields |
+| `rooms` | `room_number` | Hotel room with its view type and bed type |
+| `reservations` | `rid` | Reservation for a user and room, including stay dates, status, and creation time |
+| `room_prices` | `rpid` | Nightly price period for one room |
+| `charges` | `chid` | Additional charge linked to a reservation |
+| `checkout_records` | `coid` | Final checkout for one reservation, including card number, date, and total charge |
 
 Customers have many reservations, rooms have many reservations across nonoverlapping active dates, and reservations have many nightly prices and service charges. A reservation has at most one final checkout record, which has many itemized lines. Price rules target one room or all rooms when `room_number` is NULL. These relationships are described here for implementation; this is not the requested ER diagram.
 

@@ -172,3 +172,13 @@ test("saved admin migration requires a change only for an unchanged starter pass
   assert.deepEqual((await migrateAccounts(changed)), changed);
   assert.equal(changed.users[1].mustChangePassword, undefined);
 });
+
+test("database accounts can change passwords without exposing saved credentials", async () => {
+  const user = { id: "1", role: "admin", mustChangePassword: true };
+  const state = { ...fixture(), users: [user] };
+  assert.deepEqual(await migrateAccounts(state), state);
+  const credential = await preparePasswordChange(user, { current: "admin", password: "new-admin-password", confirm: "new-admin-password" });
+  assert.equal(await verifyPassword("new-admin-password", credential), true);
+  const updated = command(state, user.id, "password", { credential });
+  assert.equal(requiresPasswordChange(updated.state.users[0]), false);
+});

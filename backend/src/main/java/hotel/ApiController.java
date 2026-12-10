@@ -36,6 +36,11 @@ public class ApiController {
         service.changePassword(user(t, Role.ADMIN, Role.EMPLOYEE, Role.CUSTOMER), x);
     }
 
+    @GetMapping("/state")
+    public java.util.Map<String, Object> state(@RequestHeader("X-Session-Token") String t) {
+        return service.state(user(t, Role.ADMIN, Role.EMPLOYEE, Role.CUSTOMER));
+    }
+
     @GetMapping("/customer/reservations")
     public List<Reservation> reservations(@RequestHeader("X-Session-Token") String t) {
         return service.myReservations(user(t, Role.CUSTOMER));

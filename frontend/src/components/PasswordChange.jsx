@@ -5,7 +5,7 @@ export function PasswordForm() {
   const { user, run } = useHotel();
   return <ActionForm submit="Update password" onSubmit={async (values, form) => {
     const credential = await preparePasswordChange(user, values);
-    run("password", { credential });
+    await run("password", { credential, current: values.current, password: values.password });
     form.reset();
   }}>
     <Field label="Current password" name="current" type="password" autoComplete="current-password" />
@@ -15,14 +15,14 @@ export function PasswordForm() {
 }
 
 export function FirstLoginPasswordChange() {
-  const { user, signOut } = useHotel();
+  const { user, signOut, apiSession } = useHotel();
   return <main className="startup">
     <section className="panel form-panel settings-panel" aria-labelledby="first-password-title">
       <p className="eyebrow">ADMINISTRATOR ACCOUNT</p>
       <h1 id="first-password-title">Change your password to continue</h1>
       <p className="muted">Welcome, {user.firstName}. Before using the administrator dashboard, replace your starter password with a new password of at least 8 characters.</p>
       <PasswordForm />
-      <p className="muted">Your new password is saved in this browser and will be required the next time you sign in.</p>
+      <p className="muted">{apiSession ? "Your new password is saved to your account and will be required the next time you sign in." : "Your new password is saved in this browser and will be required the next time you sign in."}</p>
       <button className="text-link" onClick={signOut}>Sign out</button>
     </section>
   </main>;
