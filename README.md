@@ -1,5 +1,5 @@
 # ACME Hotel
-
+presentation link: https://docs.google.com/presentation/d/1MbA8B9uSw1aVut2wweits89j0XCLX--1-sDyaFucW_I/edit?usp=sharing 
 ACME Hotel is a React frontend for customer reservations, employee front-desk work, and administrator account and pricing management. The existing hotel dashboard has been extended into a working browser demo.
 
 **Scope:** `backend/` contains the team's Spring Boot/JDBC service and its PostgreSQL schema. The frontend currently runs independently and saves its records in browser local storage; it does not call that service or process payments. Backend integration and full-system verification remain outstanding.
@@ -14,7 +14,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The initial administrator login is **admin**, password **admin**. Create employee accounts through Administration and customer accounts through Create new user. No other accounts are initially seeded.
+Open the local URL printed by Vite. The initial administrator login is **admin**, password **admin**. On first sign-in, the administrator must choose and confirm a different password of 8–128 characters before accessing the dashboard. The new password replaces the starter password for future sign-ins in this browser; it survives refreshes and server restarts, but clearing site data resets the demo. Existing saved admins still using the starter password also need to change it. Create employee accounts through Administration and customer accounts through Create new user. No other accounts are initially seeded.
 
 ```powershell
 npm test

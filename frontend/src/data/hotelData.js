@@ -114,10 +114,14 @@ export async function migrateAccounts(state) {
 export async function preparePasswordChange(user, { current, password, confirm }) {
   // Database accounts omit credentials; the password endpoint verifies them.
   if (user.credential && !(await verifyPassword(current, user.credential))) throw new Error("Current password is incorrect.");
-  if (typeof password !== "string" || !password.trim() || password.length < 8 || password.length > 128) throw new Error("New password must contain 8 to 128 characters.");
-  if (password !== confirm) throw new Error("New passwords must match.");
+  validateNewPassword(password, confirm);
   if (password === current) throw new Error("Choose a different password from your current password.");
   return hashPassword(password);
+}
+
+export function validateNewPassword(password, confirm) {
+  if (typeof password !== "string" || !password.trim() || password.length < 8 || password.length > 128) throw new Error("New password must contain 8 to 128 characters.");
+  if (password !== confirm) throw new Error("New passwords must match.");
 }
 
 // A production API must enforce these rules again inside database transactions.
@@ -183,6 +187,13 @@ export function execute(state, actorId, action, input, day = today()) {
       lastName: required(input.lastName, "Last name"),
     });
     message = "Employee account created.";
+  } else if (action === "employeePassword") {
+    requireRole("admin");
+    const employee = next.users.find((user) => user.id === input.id && user.role === "employee");
+    if (!employee) throw new Error("Select a valid employee account.");
+    if (!input.credential) throw new Error("A new password is required.");
+    employee.credential = input.credential;
+    message = `Password updated for ${employee.login}.`;
   } else if (action === "password") {
     requireRole("admin", "customer", "employee");
     if (!input.credential) throw new Error("A new password is required.");

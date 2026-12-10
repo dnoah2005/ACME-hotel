@@ -182,3 +182,28 @@ test("database accounts can change passwords without exposing saved credentials"
   const updated = command(state, user.id, "password", { credential });
   assert.equal(requiresPasswordChange(updated.state.users[0]), false);
 });
+
+test("admins can reset only employee passwords without changing other accounts", async () => {
+  const state = fixture();
+  state.users[0].credential = await hashPassword("admin-password");
+  state.users[1].credential = await hashPassword("old-staff-password");
+  const credential = await hashPassword("new-staff-password");
+  const input = { id: "employee", credential };
+  for (const actor of [null, "guest", "employee"]) {
+    assert.throws(() => command(state, actor, "employeePassword", input), /permission/);
+  }
+  for (const id of ["admin", "guest", "missing"]) {
+    assert.throws(() => command(state, "admin", "employeePassword", { ...input, id }), /valid employee/);
+  }
+  assert.throws(() => command(state, "admin", "employeePassword", { id: "employee" }), /new password is required/);
+  const pending = structuredClone(state);
+  pending.users[0].mustChangePassword = true;
+  assert.throws(() => command(pending, "admin", "employeePassword", input), /Change your password/);
+  const updated = command(state, "admin", "employeePassword", input);
+  const restored = JSON.parse(JSON.stringify(updated.state));
+  assert.match(updated.message, /Password updated/);
+  assert.equal(await verifyPassword("new-staff-password", restored.users[1].credential), true);
+  assert.equal(await verifyPassword("old-staff-password", restored.users[1].credential), false);
+  assert.equal(await verifyPassword("old-staff-password", state.users[1].credential), true);
+  assert.deepEqual(restored.users.filter((user) => user.id !== "employee"), state.users.filter((user) => user.id !== "employee"));
+});

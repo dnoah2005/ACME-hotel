@@ -20,6 +20,10 @@ To review a production build locally, run `npm run build`, then `npm run preview
 | Employee | None | None | Administrator creates the account |
 | Customer | None | None | Customer selects Create new user |
 
+On the administrator's first sign-in, **Change your password to continue** appears. Enter the current starter password (`admin`), choose a different password of 8–128 characters, confirm it, and select **Update password**. The dashboard stays unavailable until the change is saved. Refreshing or signing out does not skip this step. Future sign-ins require the new password. This also applies to existing saved administrator accounts that still use `admin`; accounts with an already changed password keep that password.
+
+The new password persists in this browser across refreshes and application restarts. Clearing this site's browser data resets the demo, including the administrator password.
+
 Sign in using the login and password. Logins ignore letter case and surrounding spaces; passwords are case sensitive. The sidebar shows pages available to your role. Select Sign out before switching roles; on a narrow screen, use Exit at the bottom of the sidebar. Refreshing retains saved data and your tab's session. Separate browser profiles, devices, and website origins do not share records.
 
 ## Customer registration
@@ -57,6 +61,16 @@ To cancel, open an Upcoming reservation before its arrival date, select **Cancel
 3. Under Create employee, enter a unique login, password, first name, and last name.
 4. Select **Create employee account**. The account appears in the employee list.
 5. Give the employee their chosen demo credentials outside the application. The UI does not display the saved password.
+
+### Reset an employee password
+
+1. Sign in as administrator and open **Administration**.
+2. Under **Reset employee password**, select the employee by name and login.
+3. Enter and confirm a new password of 8–128 characters.
+4. Select **Reset employee password** and wait for the success message.
+5. Give the employee the new password outside the application. Their previous password will no longer work at sign-in.
+
+The employee's current password is not required. Only administrators can reset employee passwords; customer and administrator accounts cannot be targeted by this form. With the backend running, the replacement is saved to the account in PostgreSQL and survives browser data resets and server restarts.
 
 ### Change room prices
 

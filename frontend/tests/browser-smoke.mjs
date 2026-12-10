@@ -78,7 +78,7 @@ try {
       })).catch((error) => errors.push(error.message));
     }
     else if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.text);
-    else if (message.method === "Log.entryAdded" && message.params.entry.level === "error") errors.push(message.params.entry.text);
+    else if (message.method === "Log.entryAdded" && message.params.entry.level === "error") errors.push([message.params.entry.text, message.params.entry.url].filter(Boolean).join(" "));
   };
   protocol = (method, params = {}) => new Promise((resolve, reject) => {
     const id = ++protocolId;
@@ -130,6 +130,17 @@ try {
   await click("⚙Administration"); await waitText("Create employee");
   await fill({ login: "frontdesk", password: "staffpass123", firstName: "Alex", lastName: "Morgan" });
   await click("Create employee account"); await waitText("Employee account created.");
+  await waitText("Reset employee password");
+  const employeeId = (await saved()).users.find((user) => user.login === "frontdesk").id;
+  await fill({ employeeId, employeePassword: "resetstaffpass123", employeeConfirm: "different123" });
+  await click("Reset employee password"); await waitText("New passwords must match.");
+  apiFixture.failEmployeePasswordResets = true;
+  await fill({ employeeConfirm: "resetstaffpass123" });
+  await click("Reset employee password"); await waitText("Employee password reset unavailable for test");
+  apiFixture.failEmployeePasswordResets = false;
+  await click("Reset employee password"); await waitText("Password updated for frontdesk.");
+  await until(() => evaluate('document.querySelector("input[name=employeePassword]").value === ""'), "clear reset password fields");
+  assert.equal(JSON.stringify(await saved()).includes("resetstaffpass123"), false);
   const day = today();
   await fill({ room: "all", start: day, end: addDays(day, 5), amount: "200.00" });
   await click("Save price period"); await waitText("Room prices updated");
@@ -149,7 +160,8 @@ try {
   await click("View stay"); await waitText("Cancel reservation"); await click("Cancel reservation"); await click("Confirm free cancellation"); await waitText("Cancelled · No charge.");
   await evaluate('document.querySelector(".close").click()');
   assert.equal((await saved()).reservations[1].status, "Cancelled");
-  await click("Sign out"); await fill({ login: "frontdesk", password: "staffpass123" }); await click("Sign in"); await waitText("EMPLOYEE PORTAL");
+  await click("Sign out"); await fill({ login: "frontdesk", password: "staffpass123" }); await click("Sign in"); await waitText("Incorrect login or password.");
+  await fill({ password: "resetstaffpass123" }); await click("Sign in"); await waitText("EMPLOYEE PORTAL");
   await click("View stay"); await waitText("Check in guest");
   await fill({ name: "Taylor River" }); await click("Check in & display room number"); await waitText("Assigned room 101");
   await fill({ description: "Breakfast", amount: "28.00" }); await click("Add charge"); await waitText("$428.00");
@@ -183,9 +195,9 @@ try {
   assert.equal(await evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true, "mobile sign-in must fit viewport");
   const auth = await protocol("Page.captureScreenshot", { format: "png" });
   await writeFile(path.join(profile, "auth-mobile.png"), Buffer.from(auth.data, "base64"));
-  // Font services can be unavailable offline; exclude those network-only messages.
-  assert.deepEqual(errors.filter((error) => !/fonts\.(googleapis|gstatic)|ERR_|server responded with a status of (400|401|503)/i.test(error)), []);
-  console.log("PASS: required first admin password change, migration, validation, API failures, persistence without cached credentials, admin setup/pricing, customer registration/booking/cancellation, employee check-in/charges/early checkout, billing, 60 rooms, floor filtering, and mobile layout (isolated API fixture).");
+  // Exclude offline font requests, intentional API rejections, and the optional browser favicon.
+  assert.deepEqual(errors.filter((error) => !/fonts\.(googleapis|gstatic)|ERR_|server responded with a status of (400|401|503)|status of 404.*\/favicon\.ico$/i.test(error)), []);
+  console.log("PASS: required first admin password change, admin employee password resets and sign-in with the replacement password, validation, API failures, persistence without cached credentials, admin setup/pricing, customer registration/booking/cancellation, employee check-in/charges/early checkout, billing, 60 rooms, floor filtering, and mobile layout (isolated API fixture).");
   if (process.env.KEEP_BROWSER_ARTIFACTS === "1") console.log(`Screenshots: ${profile}`);
 } finally {
   if (socket?.readyState === 1 && protocol) { try { await Promise.race([protocol("Browser.close"), delay(1000)]); } catch {} }

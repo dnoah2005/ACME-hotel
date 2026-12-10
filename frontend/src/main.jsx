@@ -235,6 +235,11 @@ function App() {
           await api(`/api/employee/reservations/${values.id}/check-out`, {
             method: "POST",
           });
+        else if (action === "employeePassword")
+          await api(`/api/admin/employees/${encodeURIComponent(values.id)}/password`, {
+            method: "PUT",
+            body: JSON.stringify({ newPassword: values.password }),
+          });
         else if (action === "password")
           await api("/api/auth/password", {
             method: "PUT",

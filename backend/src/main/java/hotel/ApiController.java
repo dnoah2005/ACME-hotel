@@ -64,6 +64,13 @@ public class ApiController {
         service.createEmployee(user(t, Role.ADMIN), x);
     }
 
+    @PutMapping("/admin/employees/{id}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void employeePassword(@RequestHeader("X-Session-Token") String t, @PathVariable long id,
+            @Valid @RequestBody EmployeePasswordReset x) {
+        service.resetEmployeePassword(user(t, Role.ADMIN), id, x);
+    }
+
     @PostMapping("/admin/prices")
     @ResponseStatus(HttpStatus.CREATED)
     public void price(@RequestHeader("X-Session-Token") String t, @Valid @RequestBody PriceInput x) {
