@@ -1,31 +1,296 @@
 import { useState } from "react";
 import { ActionForm, Empty, Field, PageHead, useHotel } from "../HotelContext";
-import { addDays, fullName, hashPassword, money, rooms, verifyPassword } from "../data/hotelData";
+import {
+  addDays,
+  fullName,
+  money,
+  rooms,
+  verifyPassword,
+} from "../data/hotelData";
 import { AccountFields } from "./Auth";
 import { ReservationTable } from "./Reservations";
 
 export function Administration() {
-  const { state, run, day } = useHotel();
-  return <main className="content"><PageHead eyebrow="ADMINISTRATOR" title="Administration" description="Create staff accounts and manage prices for future bookings." /><div className="split management-grid"><section className="panel form-panel"><h2>Create employee</h2><ActionForm submit="Create employee account" onSubmit={async (values, form) => {
-    run("employee", { login: values.login, firstName: values.firstName, lastName: values.lastName, credential: await hashPassword(values.password) }); form.reset();
-  }}><AccountFields /></ActionForm><h3>Employee accounts</h3>{state.users.filter((user) => user.role === "employee").length ? <ul className="employee-list">{state.users.filter((user) => user.role === "employee").map((user) => <li key={user.id}>{fullName(user)} <code>{user.login}</code></li>)}</ul> : <Empty>No employees yet.</Empty>}</section>
-    <section className="panel form-panel"><h2>Set nightly prices</h2><ActionForm submit="Save price period" onSubmit={(values, form) => { run("rate", { ...values, amount: Math.round(Number(values.amount) * 100) }); form.reset(); }}><Field label="Room"><select name="room"><option value="all">All 60 rooms</option>{rooms.map((room) => <option key={room.number} value={room.number}>Room {room.number} · {room.view} · {room.type}</option>)}</select></Field><div className="form-row"><Field label="First night (included)" name="start" type="date" min={day} defaultValue={day} /><Field label="End date (excluded)" name="end" type="date" min={addDays(day, 1)} defaultValue={addDays(day, 1)} /></div><Field label="Price per night (USD)" name="amount" type="number" min="0.01" max="1000000" step="0.01" placeholder="200.00" /><p className="muted">Default $100/night. The most recently saved matching price applies, including when single-room and all-room periods overlap. Existing reservations keep their quoted rates.</p></ActionForm></section></div>
-    <section className="panel"><div className="panel-title"><h3>Price periods · newest first</h3></div>{state.rates.length ? <div className="table-scroll"><table><thead><tr><th>ROOMS</th><th>FIRST NIGHT</th><th>END (EXCLUDED)</th><th>PER NIGHT</th></tr></thead><tbody>{[...state.rates].reverse().map((rate) => <tr key={rate.id}><td>{rate.room === "all" ? "All rooms" : rate.room}</td><td>{rate.start}</td><td>{rate.end}</td><td>{money(rate.amount)}</td></tr>)}</tbody></table></div> : <Empty>All rooms start at $100 per night.</Empty>}</section></main>;
+  const { state, run, day, createEmployee } = useHotel();
+  return (
+    <main className="content">
+      <PageHead
+        eyebrow="ADMINISTRATOR"
+        title="Administration"
+        description="Create staff accounts and manage prices for future bookings."
+      />
+      <div className="split management-grid">
+        <section className="panel form-panel">
+          <h2>Create employee</h2>
+          <ActionForm
+            submit="Create employee account"
+            onSubmit={async (values, form) => {
+              await createEmployee(values);
+              form.reset();
+            }}
+          >
+            <AccountFields />
+          </ActionForm>
+          <h3>Employee accounts</h3>
+          {state.users.filter((user) => user.role === "employee").length ? (
+            <ul className="employee-list">
+              {state.users
+                .filter((user) => user.role === "employee")
+                .map((user) => (
+                  <li key={user.id}>
+                    {fullName(user)} <code>{user.login}</code>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <Empty>No employees yet.</Empty>
+          )}
+        </section>
+        <section className="panel form-panel">
+          <h2>Set nightly prices</h2>
+          <ActionForm
+            submit="Save price period"
+            onSubmit={async (values, form) => {
+              await run("rate", {
+                ...values,
+                amount: Math.round(Number(values.amount) * 100),
+              });
+              form.reset();
+            }}
+          >
+            <Field label="Room">
+              <select name="room">
+                <option value="all">All 60 rooms</option>
+                {rooms.map((room) => (
+                  <option key={room.number} value={room.number}>
+                    Room {room.number} · {room.view} · {room.type}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="form-row">
+              <Field
+                label="First night (included)"
+                name="start"
+                type="date"
+                min={day}
+                defaultValue={day}
+              />
+              <Field
+                label="End date (excluded)"
+                name="end"
+                type="date"
+                min={addDays(day, 1)}
+                defaultValue={addDays(day, 1)}
+              />
+            </div>
+            <Field
+              label="Price per night (USD)"
+              name="amount"
+              type="number"
+              min="0.01"
+              max="1000000"
+              step="0.01"
+              placeholder="200.00"
+            />
+            <p className="muted">
+              Default $100/night. The most recently saved matching price
+              applies, including when single-room and all-room periods overlap.
+              Existing reservations keep their quoted rates.
+            </p>
+          </ActionForm>
+        </section>
+      </div>
+      <section className="panel">
+        <div className="panel-title">
+          <h3>Price periods · newest first</h3>
+        </div>
+        {state.rates.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>ROOMS</th>
+                  <th>FIRST NIGHT</th>
+                  <th>END (EXCLUDED)</th>
+                  <th>PER NIGHT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...state.rates].reverse().map((rate) => (
+                  <tr key={rate.id}>
+                    <td>{rate.room === "all" ? "All rooms" : rate.room}</td>
+                    <td>{rate.start}</td>
+                    <td>{rate.end}</td>
+                    <td>{money(rate.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty>All rooms start at $100 per night.</Empty>
+        )}
+      </section>
+    </main>
+  );
 }
 export function Settings() {
   const { user, run } = useHotel();
-  return <main className="content"><PageHead eyebrow="YOUR ACCOUNT" title="Account settings" description={`${fullName(user)} · ${user.login} · ${user.role}`} /><section className="panel form-panel settings-panel"><h2>Change password</h2><ActionForm submit="Update password" onSubmit={async (values, form) => {
-    if (!(await verifyPassword(values.current, user.credential))) throw new Error("Current password is incorrect.");
-    if (values.password !== values.confirm) throw new Error("New passwords must match.");
-    run("password", { credential: await hashPassword(values.password) }); form.reset();
-  }}><Field label="Current password" name="current" type="password" autoComplete="current-password" /><Field label="New password (at least 8 characters)" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} /><Field label="Confirm new password" name="confirm" type="password" autoComplete="new-password" minLength={8} maxLength={128} /></ActionForm>{user.role === "customer" && <p className="muted account-summary">{user.email}<br />{user.address}<br />Demo card ending {user.cardLast4} · expires {user.expiry}</p>}</section></main>;
+  return (
+    <main className="content">
+      <PageHead
+        eyebrow="YOUR ACCOUNT"
+        title="Account settings"
+        description={`${fullName(user)} · ${user.login} · ${user.role}`}
+      />
+      <section className="panel form-panel settings-panel">
+        <h2>Change password</h2>
+        <ActionForm
+          submit="Update password"
+          onSubmit={async (values, form) => {
+            if (values.password !== values.confirm)
+              throw new Error("New passwords must match.");
+            await run("password", {
+              current: values.current,
+              password: values.password,
+              credential: await hashPassword(values.password),
+            });
+            form.reset();
+          }}
+        >
+          <Field
+            label="Current password"
+            name="current"
+            type="password"
+            autoComplete="current-password"
+          />
+          <Field
+            label="New password (at least 8 characters)"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            maxLength={128}
+          />
+          <Field
+            label="Confirm new password"
+            name="confirm"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            maxLength={128}
+          />
+        </ActionForm>
+        {user.role === "customer" && (
+          <p className="muted account-summary">
+            {user.email}
+            <br />
+            {user.address}
+            <br />
+            Demo card ending {user.cardLast4} · expires {user.expiry}
+          </p>
+        )}
+      </section>
+    </main>
+  );
 }
 export function Guests() {
   const { state } = useHotel();
   const [search, setSearch] = useState("");
-  return <main className="content"><PageHead eyebrow="FRONT DESK" title="Guest lookup" description="Find a reservation by guest name, then open the stay to check in, add charges, or check out." /><label className="field guest-search"><span>Guest name</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Enter first or last name" /></label><section className="panel">{search.trim() ? <ReservationTable reservations={state.reservations.filter((stay) => stay.guest.toLowerCase().includes(search.trim().toLowerCase()))} /> : <Empty>Enter a guest name to find matching reservations.</Empty>}</section></main>;
+  return (
+    <main className="content">
+      <PageHead
+        eyebrow="FRONT DESK"
+        title="Guest lookup"
+        description="Find a reservation by guest name, then open the stay to check in, add charges, or check out."
+      />
+      <label className="field guest-search">
+        <span>Guest name</span>
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Enter first or last name"
+        />
+      </label>
+      <section className="panel">
+        {search.trim() ? (
+          <ReservationTable
+            reservations={state.reservations.filter((stay) =>
+              stay.guest.toLowerCase().includes(search.trim().toLowerCase()),
+            )}
+          />
+        ) : (
+          <Empty>Enter a guest name to find matching reservations.</Empty>
+        )}
+      </section>
+    </main>
+  );
 }
 export function Billing() {
   const { state, setModal } = useHotel();
-  return <main className="content"><PageHead eyebrow="CHECKOUT RECORDS" title="Billing" description="Saved itemized demo bills. Payment information is masked; no card is charged." /><section className="panel">{state.payments.length ? <div className="table-scroll"><table><thead><tr><th>RESERVATION / GUEST</th><th>CHECKOUT DATE</th><th>CARD</th><th>TOTAL</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{[...state.payments].reverse().map((payment) => <tr key={payment.id}><td><b>{payment.guest}</b><small className="cell-sub">{payment.reservationId}</small></td><td>{payment.date}</td><td>•••• {payment.cardLast4}<small className="cell-sub">Expires {payment.expiry}</small></td><td>{money(payment.total)}</td><td><button className="outline" onClick={() => setModal({ type: "stay", id: payment.reservationId })}>Itemized bill</button></td></tr>)}</tbody></table></div> : <Empty>Checkout records will appear here after an employee completes a guest checkout.</Empty>}</section></main>;
+  return (
+    <main className="content">
+      <PageHead
+        eyebrow="CHECKOUT RECORDS"
+        title="Billing"
+        description="Saved itemized demo bills. Payment information is masked; no card is charged."
+      />
+      <section className="panel">
+        {state.payments.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>RESERVATION / GUEST</th>
+                  <th>CHECKOUT DATE</th>
+                  <th>CARD</th>
+                  <th>TOTAL</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...state.payments].reverse().map((payment) => (
+                  <tr key={payment.id}>
+                    <td>
+                      <b>{payment.guest}</b>
+                      <small className="cell-sub">
+                        {payment.reservationId}
+                      </small>
+                    </td>
+                    <td>{payment.date}</td>
+                    <td>
+                      •••• {payment.cardLast4}
+                      <small className="cell-sub">
+                        Expires {payment.expiry}
+                      </small>
+                    </td>
+                    <td>{money(payment.total)}</td>
+                    <td>
+                      <button
+                        className="outline"
+                        onClick={() =>
+                          setModal({ type: "stay", id: payment.reservationId })
+                        }
+                      >
+                        Itemized bill
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty>
+            Checkout records will appear here after an employee completes a
+            guest checkout.
+          </Empty>
+        )}
+      </section>
+    </main>
+  );
 }

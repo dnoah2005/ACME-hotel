@@ -26,7 +26,7 @@ public class HotelService {
             throw new ApiException("Invalid login or password");
         String token = UUID.randomUUID().toString();
         sessions.put(token, user);
-        return new LoginResponse(token, user.login(), user.role(), user.firstName(), user.lastName());
+        return new LoginResponse(token, user.id(), user.login(), user.role(), user.firstName(), user.lastName());
     }
 
     public void register(CustomerRegistration input) {
@@ -43,6 +43,10 @@ public class HotelService {
             if (user.role() == role)
                 return user;
         throw new ApiException("You are not authorized for this action");
+    }
+
+    public Map<String, Object> state(User requester) {
+        return repo.clientState(requester);
     }
 
     public void changePassword(User user, PasswordChange input) {

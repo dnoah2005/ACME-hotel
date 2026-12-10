@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS checkout_records (
   checkout_date DATE NOT NULL, total_charge NUMERIC(10,2) NOT NULL
 );
 INSERT INTO users(login,password_hash,role,first_name,last_name) VALUES
- ('admin','8c6976e5b5410415bde908bd4dee15dfb16f8f82b6a6b6c1d758a69b5a2f36c1','ADMIN','System','Administrator')
+ ('admin','8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918','ADMIN','System','Administrator')
 ON CONFLICT (login) DO NOTHING;
 INSERT INTO rooms(room_number,view_type,bed_type)
 SELECT floor::text || LPAD(number::text,2,'0'), CASE WHEN number <= 6 THEN 'OCEAN' ELSE 'POOL' END,

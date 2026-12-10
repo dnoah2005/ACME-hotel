@@ -24,7 +24,7 @@ public final class Domain {
     public record LoginRequest(@NotBlank String login, @NotBlank String password) {
     }
 
-    public record LoginResponse(String token, String login, Role role, String firstName, String lastName) {
+    public record LoginResponse(String token, long id, String login, Role role, String firstName, String lastName) {
     }
 
     public record CustomerRegistration(@NotBlank String login, @NotBlank @Size(min = 4) String password,
