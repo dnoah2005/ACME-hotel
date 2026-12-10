@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HotelContext } from "./HotelContext";
-import { execute, initialState, today, verifyPassword } from "./data/hotelData";
+import { execute, initialState, migrateAccounts, requiresPasswordChange, today, verifyPassword } from "./data/hotelData";
 import { Auth } from "./components/Auth";
+import { FirstLoginPasswordChange } from "./components/PasswordChange";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { Overview } from "./components/Overview";
@@ -41,7 +42,14 @@ function App() {
           raw = localStorage.getItem(KEY) || JSON.stringify(seed);
           localStorage.setItem(KEY, raw);
         }
-        const loaded = readState(raw);
+        const loaded = await migrateAccounts(readState(raw));
+        // Keep migration and password changes subject to the same cross-tab check.
+        if (localStorage.getItem(KEY) !== raw) {
+          if (!disposed) await load();
+          return;
+        }
+        const migrated = JSON.stringify(loaded);
+        if (migrated !== raw) { localStorage.setItem(KEY, migrated); raw = migrated; }
         if (!disposed) {
           snapshot.current = raw; stateRef.current = loaded; setState(loaded);
           setUserId(sessionStorage.getItem(SESSION));
@@ -89,6 +97,7 @@ function App() {
   const context = { state, user, run, setModal, setActive, day, signIn, signOut };
   let content;
   if (!user) content = <Auth />;
+  else if (requiresPasswordChange(user)) content = <FirstLoginPasswordChange />;
   else {
     const permitted = user.role === "customer" ? ["overview", "reservations", "settings"] : user.role === "admin" ? ["overview", "rooms", "administration", "settings"] : ["overview", "rooms", "reservations", "guests", "billing", "settings"];
     const page = permitted.includes(active) ? active : "overview";

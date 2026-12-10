@@ -1,11 +1,11 @@
 // Run from frontend/ with npm test.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addDays, availableRooms, execute, hashPassword, initialState, nights, quote, roomRate, rooms, total, verifyPassword } from "../src/data/hotelData.js";
+import { addDays, availableRooms, execute, hashPassword, initialState, migrateAccounts, nights, preparePasswordChange, quote, requiresPasswordChange, roomRate, rooms, total, verifyPassword } from "../src/data/hotelData.js";
 
 const day = "2026-12-06";
 function fixture() {
-  return { version: 1, users: [{ id: "admin", role: "admin" }, { id: "employee", role: "employee" },
+  return { version: 1, users: [{ id: "admin", role: "admin", mustChangePassword: false }, { id: "employee", role: "employee" },
     { id: "guest", role: "customer", firstName: "Taylor", lastName: "River", expiry: "2030-12", cardLast4: "1111" },
     { id: "other", role: "customer", firstName: "Other", lastName: "Guest", expiry: "2030-12", cardLast4: "2222" }], reservations: [], rates: [], payments: [] };
 }
@@ -121,6 +121,7 @@ test("initial admin uses admin/admin and passwords use salted verification", asy
   const state = await initialState();
   assert.equal(state.users.length, 1);
   assert.equal(state.users[0].login, "admin");
+  assert.equal(requiresPasswordChange(state.users[0]), true);
   assert.equal(await verifyPassword("admin", state.users[0].credential), true);
   assert.equal(await verifyPassword("wrong", state.users[0].credential), false);
   const credential = await hashPassword("new-password");
@@ -128,4 +129,46 @@ test("initial admin uses admin/admin and passwords use salted verification", asy
   const updated = command(state, "admin", "password", { credential });
   assert.equal(await verifyPassword("new-password", updated.state.users[0].credential), true);
   assert.equal(await verifyPassword("admin", updated.state.users[0].credential), false);
+  const restored = JSON.parse(JSON.stringify(updated.state));
+  assert.equal(requiresPasswordChange(restored.users[0]), false);
+  assert.doesNotThrow(() => command(restored, "admin", "employee", { login: "staff", credential, firstName: "Front", lastName: "Desk" }));
+});
+
+test("admin actions stay blocked until the required password change is saved", async () => {
+  const state = await initialState();
+  assert.throws(() => command(state, "admin", "employee", { login: "staff", credential: {}, firstName: "Front", lastName: "Desk" }), /Change your password/);
+  assert.throws(() => command(state, "admin", "rate", { room: "all", start: day, end: booking.end, amount: 20000 }), /Change your password/);
+  assert.throws(() => command(state, "admin", "password", {}), /new password is required/);
+  assert.equal(requiresPasswordChange(state.users[0]), true);
+  assert.equal(requiresPasswordChange({ role: "employee" }), false);
+  assert.equal(requiresPasswordChange({ role: "customer" }), false);
+});
+
+test("password changes verify current password, length, confirmation, and reuse", async () => {
+  const credential = await hashPassword("existing-password");
+  const user = { role: "admin", credential };
+  const values = { current: "existing-password", password: "replacement-password", confirm: "replacement-password" };
+  await assert.rejects(preparePasswordChange(user, { ...values, current: "wrong" }), /Current password is incorrect/);
+  await assert.rejects(preparePasswordChange(user, { ...values, confirm: "different" }), /must match/);
+  for (const password of ["short", " ".repeat(8), "a".repeat(129)]) {
+    await assert.rejects(preparePasswordChange(user, { ...values, password, confirm: password }), /8 to 128/);
+  }
+  await assert.rejects(preparePasswordChange(user, { ...values, password: values.current, confirm: values.current }), /different password/);
+  const replacement = await preparePasswordChange(user, values);
+  assert.equal(await verifyPassword(values.password, replacement), true);
+  assert.equal(await verifyPassword(values.current, replacement), false);
+});
+
+test("saved admin migration requires a change only for an unchanged starter password", async () => {
+  const state = await initialState();
+  delete state.users[0].mustChangePassword;
+  state.users.push({ id: "guest", role: "customer" });
+  const migrated = await migrateAccounts(state);
+  assert.equal(requiresPasswordChange(migrated.users[0]), true);
+  assert.equal(state.users[0].mustChangePassword, undefined);
+  state.users[0].credential = await hashPassword("already-changed");
+  const changed = await migrateAccounts(state);
+  assert.equal(requiresPasswordChange(changed.users[0]), false);
+  assert.deepEqual((await migrateAccounts(changed)), changed);
+  assert.equal(changed.users[1].mustChangePassword, undefined);
 });

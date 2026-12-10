@@ -52,6 +52,11 @@ const click = (label) => evaluate(`(() => {
 })()`);
 const waitText = (value) => until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`), value);
 const saved = () => evaluate('JSON.parse(localStorage.getItem("acme-hotel-demo-v1"))');
+async function reload() {
+  const previousPage = await evaluate("performance.timeOrigin");
+  await protocol("Page.reload");
+  await until(async () => (await evaluate("performance.timeOrigin")) !== previousPage, "reload navigation");
+}
 try {
   let tab;
   await until(async () => { const list = await (await fetch("http://127.0.0.1:9239/json/list")).json(); tab = list.find((item) => item.type === "page"); return !!tab; }, "Chrome startup");
@@ -78,7 +83,41 @@ try {
   await protocol("Page.navigate", { url: "http://127.0.0.1:5179" });
   await protocol("Runtime.enable"); await protocol("Log.enable");
   await waitText("Welcome back");
-  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("ADMIN PORTAL");
+  assert.equal((await saved()).users[0].mustChangePassword, true);
+  // An existing browser with the starter password must also enter setup.
+  await evaluate(`(() => {
+    const state = JSON.parse(localStorage.getItem("acme-hotel-demo-v1"));
+    delete state.users[0].mustChangePassword;
+    localStorage.setItem("acme-hotel-demo-v1", JSON.stringify(state));
+  })()`);
+  await reload(); await waitText("Welcome back");
+  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("Change your password to continue");
+  assert.equal(await evaluate('!!document.querySelector(".sidebar")'), false);
+  await reload(); await waitText("Change your password to continue");
+  await click("Sign out"); await waitText("Welcome back");
+  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("Change your password to continue");
+  await fill({ current: "wrong", password: "adminpass123", confirm: "adminpass123" }); await click("Update password"); await waitText("Current password is incorrect.");
+  await fill({ current: "admin", confirm: "different123" }); await click("Update password"); await waitText("New passwords must match.");
+  assert.equal((await saved()).users[0].mustChangePassword, true);
+  // A failed storage write must never unlock the dashboard.
+  await evaluate(`(() => {
+    const original = Storage.prototype.setItem;
+    window.restoreStorage = () => { Storage.prototype.setItem = original; };
+    Storage.prototype.setItem = function(key, value) {
+      if (key === "acme-hotel-demo-v1") throw new Error("Storage unavailable for test");
+      return original.call(this, key, value);
+    };
+  })()`);
+  await fill({ confirm: "adminpass123" }); await click("Update password"); await waitText("Storage unavailable for test");
+  assert.equal((await saved()).users[0].mustChangePassword, true);
+  assert.equal(await evaluate('!!document.querySelector(".sidebar")'), false);
+  await evaluate("window.restoreStorage()");
+  await click("Update password"); await waitText("ADMIN PORTAL");
+  assert.equal((await saved()).users[0].mustChangePassword, false);
+  await reload(); await waitText("ADMIN PORTAL");
+  await click("Sign out"); await waitText("Welcome back");
+  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("Incorrect login or password.");
+  await fill({ password: "adminpass123" }); await click("Sign in"); await waitText("ADMIN PORTAL");
   await click("⚙Administration"); await waitText("Create employee");
   await fill({ login: "frontdesk", password: "staffpass123", firstName: "Alex", lastName: "Morgan" });
   await click("Create employee account"); await waitText("Employee account created.");
@@ -137,7 +176,7 @@ try {
   await writeFile(path.join(profile, "auth-mobile.png"), Buffer.from(auth.data, "base64"));
   // Font services can be unavailable offline; exclude those network-only messages.
   assert.deepEqual(errors.filter((error) => !/fonts\.(googleapis|gstatic)|ERR_/i.test(error)), []);
-  console.log("PASS: admin setup/pricing, customer registration/booking/cancellation, employee check-in/charges/early checkout, billing, persistence, 60 rooms, floor filtering, and mobile layout.");
+  console.log("PASS: required first admin password change, migration, validation, storage failures, reload/sign-in persistence, admin setup/pricing, customer registration/booking/cancellation, employee check-in/charges/early checkout, billing, 60 rooms, floor filtering, and mobile layout.");
   if (process.env.KEEP_BROWSER_ARTIFACTS === "1") console.log(`Screenshots: ${profile}`);
 } finally {
   if (socket?.readyState === 1 && protocol) { try { await Promise.race([protocol("Browser.close"), delay(1000)]); } catch {} }

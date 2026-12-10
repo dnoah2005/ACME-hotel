@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ActionForm, Empty, Field, PageHead, useHotel } from "../HotelContext";
-import { addDays, fullName, hashPassword, money, rooms, verifyPassword } from "../data/hotelData";
+import { addDays, fullName, hashPassword, money, rooms } from "../data/hotelData";
 import { AccountFields } from "./Auth";
+import { PasswordForm } from "./PasswordChange";
 import { ReservationTable } from "./Reservations";
 
 export function Administration() {
@@ -13,12 +14,8 @@ export function Administration() {
     <section className="panel"><div className="panel-title"><h3>Price periods · newest first</h3></div>{state.rates.length ? <div className="table-scroll"><table><thead><tr><th>ROOMS</th><th>FIRST NIGHT</th><th>END (EXCLUDED)</th><th>PER NIGHT</th></tr></thead><tbody>{[...state.rates].reverse().map((rate) => <tr key={rate.id}><td>{rate.room === "all" ? "All rooms" : rate.room}</td><td>{rate.start}</td><td>{rate.end}</td><td>{money(rate.amount)}</td></tr>)}</tbody></table></div> : <Empty>All rooms start at $100 per night.</Empty>}</section></main>;
 }
 export function Settings() {
-  const { user, run } = useHotel();
-  return <main className="content"><PageHead eyebrow="YOUR ACCOUNT" title="Account settings" description={`${fullName(user)} · ${user.login} · ${user.role}`} /><section className="panel form-panel settings-panel"><h2>Change password</h2><ActionForm submit="Update password" onSubmit={async (values, form) => {
-    if (!(await verifyPassword(values.current, user.credential))) throw new Error("Current password is incorrect.");
-    if (values.password !== values.confirm) throw new Error("New passwords must match.");
-    run("password", { credential: await hashPassword(values.password) }); form.reset();
-  }}><Field label="Current password" name="current" type="password" autoComplete="current-password" /><Field label="New password (at least 8 characters)" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} /><Field label="Confirm new password" name="confirm" type="password" autoComplete="new-password" minLength={8} maxLength={128} /></ActionForm>{user.role === "customer" && <p className="muted account-summary">{user.email}<br />{user.address}<br />Demo card ending {user.cardLast4} · expires {user.expiry}</p>}</section></main>;
+  const { user } = useHotel();
+  return <main className="content"><PageHead eyebrow="YOUR ACCOUNT" title="Account settings" description={`${fullName(user)} · ${user.login} · ${user.role}`} /><section className="panel form-panel settings-panel"><h2>Change password</h2><PasswordForm />{user.role === "customer" && <p className="muted account-summary">{user.email}<br />{user.address}<br />Demo card ending {user.cardLast4} · expires {user.expiry}</p>}</section></main>;
 }
 export function Guests() {
   const { state } = useHotel();
