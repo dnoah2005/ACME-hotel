@@ -8,6 +8,7 @@ export async function createApiFixture() {
   let reservationId = 0;
   const fixture = {
     failPasswordUpdates: false,
+    failEmployeePasswordResets: false,
     async handle(request) {
       const url = new URL(request.url);
       const input = request.postData ? JSON.parse(request.postData) : {};
@@ -47,6 +48,10 @@ export async function createApiFixture() {
           if (!(await verifyPassword(input.oldPassword, actor.credential)))
             return { status: 400, body: { error: "Current password is incorrect." } };
           command("password", { credential: await hashPassword(input.newPassword) });
+        } else if (/^\/api\/admin\/employees\/[^/]+\/password$/.test(url.pathname) && request.method === "PUT") {
+          if (fixture.failEmployeePasswordResets)
+            return { status: 503, body: { error: "Employee password reset unavailable for test" } };
+          command("employeePassword", { id: decodeURIComponent(url.pathname.split("/").at(-2)), credential: await hashPassword(input.newPassword) });
         } else if (url.pathname === "/api/admin/employees") {
           command("employee", { ...input, credential: await hashPassword(input.password) });
         } else if (url.pathname === "/api/admin/prices") {

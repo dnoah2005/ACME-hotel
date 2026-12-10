@@ -3,8 +3,10 @@ import { ActionForm, Empty, Field, PageHead, useHotel } from "../HotelContext";
 import {
   addDays,
   fullName,
+  hashPassword,
   money,
   rooms,
+  validateNewPassword,
 } from "../data/hotelData";
 import { AccountFields } from "./Auth";
 import { PasswordForm } from "./PasswordChange";
@@ -12,12 +14,13 @@ import { ReservationTable } from "./Reservations";
 
 export function Administration() {
   const { state, run, day, createEmployee } = useHotel();
+  const employees = state.users.filter((user) => user.role === "employee");
   return (
     <main className="content">
       <PageHead
         eyebrow="ADMINISTRATOR"
         title="Administration"
-        description="Create staff accounts and manage prices for future bookings."
+        description="Create staff accounts, reset employee passwords, and manage prices for future bookings."
       />
       <div className="split management-grid">
         <section className="panel form-panel">
@@ -32,18 +35,64 @@ export function Administration() {
             <AccountFields />
           </ActionForm>
           <h3>Employee accounts</h3>
-          {state.users.filter((user) => user.role === "employee").length ? (
+          {employees.length ? (
             <ul className="employee-list">
-              {state.users
-                .filter((user) => user.role === "employee")
-                .map((user) => (
-                  <li key={user.id}>
-                    {fullName(user)} <code>{user.login}</code>
-                  </li>
-                ))}
+              {employees.map((user) => (
+                <li key={user.id}>
+                  {fullName(user)} <code>{user.login}</code>
+                </li>
+              ))}
             </ul>
           ) : (
             <Empty>No employees yet.</Empty>
+          )}
+          {employees.length > 0 && (
+            <>
+              <h3>Reset employee password</h3>
+              <ActionForm
+                submit="Reset employee password"
+                onSubmit={async (values, form) => {
+                  validateNewPassword(values.employeePassword, values.employeeConfirm);
+                  await run("employeePassword", {
+                    id: values.employeeId,
+                    password: values.employeePassword,
+                    credential: await hashPassword(values.employeePassword),
+                  });
+                  form.reset();
+                }}
+              >
+                <Field label="Employee">
+                  <select name="employeeId" required defaultValue="">
+                    <option value="" disabled>Select an employee</option>
+                    {employees.map((employee) => (
+                      <option key={employee.id} value={employee.id}>
+                        {fullName(employee)} ({employee.login})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label="New employee password (at least 8 characters)"
+                  name="employeePassword"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                />
+                <Field
+                  label="Confirm new employee password"
+                  name="employeeConfirm"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                />
+                <p className="muted">
+                  The employee's current password is not required. Give them the new
+                  password to use at their next sign-in.
+                </p>
+              </ActionForm>
+            </>
           )}
         </section>
         <section className="panel form-panel">

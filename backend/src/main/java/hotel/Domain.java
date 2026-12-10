@@ -40,6 +40,9 @@ public final class Domain {
     public record PasswordChange(@NotBlank String oldPassword, @NotBlank @Size(min = 4) String newPassword) {
     }
 
+    public record EmployeePasswordReset(@NotBlank @Size(min = 8, max = 128) String newPassword) {
+    }
+
     public record ReservationInput(@NotNull LocalDate startDate, @NotNull LocalDate endDate, @NotNull ViewType view,
             @NotNull BedType bedType) {
     }

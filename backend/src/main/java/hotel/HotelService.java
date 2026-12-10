@@ -56,9 +56,7 @@ public class HotelService {
     public void changePassword(User user, PasswordChange input) {
         if (!hasher.hash(input.oldPassword()).equals(repo.passwordHash(user.login())))
             throw new ApiException("Current password is incorrect");
-        if (input.newPassword() == null || input.newPassword().isBlank()
-                || input.newPassword().length() < 8 || input.newPassword().length() > 128)
-            throw new ApiException("New password must contain 8 to 128 characters");
+        validateNewPassword(input.newPassword());
         if (input.newPassword().equals(input.oldPassword()))
             throw new ApiException("Choose a different password from your current password");
         repo.changePassword(user.id(), hasher.hash(input.newPassword()));
@@ -69,6 +67,20 @@ public class HotelService {
         if (repo.findUserByLogin(x.login()).isPresent())
             throw new ApiException("Login is already in use");
         repo.createEmployee(x, hasher.hash(x.password()));
+    }
+
+    public void resetEmployeePassword(User admin, long employeeId, EmployeePasswordReset input) {
+        requireRole(admin, Role.ADMIN);
+        validateNewPassword(input.newPassword());
+        User employee = repo.findUser(employeeId)
+                .filter(user -> user.role() == Role.EMPLOYEE)
+                .orElseThrow(() -> new ApiException("Select a valid employee account"));
+        repo.changePassword(employee.id(), hasher.hash(input.newPassword()));
+    }
+
+    private void validateNewPassword(String password) {
+        if (password == null || password.isBlank() || password.length() < 8 || password.length() > 128)
+            throw new ApiException("New password must contain 8 to 128 characters");
     }
 
     @Transactional
