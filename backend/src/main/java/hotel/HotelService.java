@@ -46,12 +46,21 @@ public class HotelService {
     }
 
     public Map<String, Object> state(User requester) {
-        return repo.clientState(requester);
+        return repo.clientState(requester, mustChangePassword(requester));
+    }
+
+    private boolean mustChangePassword(User user) {
+        return user.role() == Role.ADMIN && hasher.hash("admin").equals(repo.passwordHash(user.login()));
     }
 
     public void changePassword(User user, PasswordChange input) {
         if (!hasher.hash(input.oldPassword()).equals(repo.passwordHash(user.login())))
             throw new ApiException("Current password is incorrect");
+        if (input.newPassword() == null || input.newPassword().isBlank()
+                || input.newPassword().length() < 8 || input.newPassword().length() > 128)
+            throw new ApiException("New password must contain 8 to 128 characters");
+        if (input.newPassword().equals(input.oldPassword()))
+            throw new ApiException("Choose a different password from your current password");
         repo.changePassword(user.id(), hasher.hash(input.newPassword()));
     }
 
@@ -156,5 +165,7 @@ public class HotelService {
     private void requireRole(User user, Role role) {
         if (user.role() != role)
             throw new ApiException("You are not authorized for this action");
+        if (mustChangePassword(user))
+            throw new ApiException("Change your password before continuing");
     }
 }

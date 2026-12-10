@@ -5,9 +5,9 @@ import {
   fullName,
   money,
   rooms,
-  verifyPassword,
 } from "../data/hotelData";
 import { AccountFields } from "./Auth";
+import { PasswordForm } from "./PasswordChange";
 import { ReservationTable } from "./Reservations";
 
 export function Administration() {
@@ -136,7 +136,7 @@ export function Administration() {
   );
 }
 export function Settings() {
-  const { user, run } = useHotel();
+  const { user } = useHotel();
   return (
     <main className="content">
       <PageHead
@@ -146,42 +146,7 @@ export function Settings() {
       />
       <section className="panel form-panel settings-panel">
         <h2>Change password</h2>
-        <ActionForm
-          submit="Update password"
-          onSubmit={async (values, form) => {
-            if (values.password !== values.confirm)
-              throw new Error("New passwords must match.");
-            await run("password", {
-              current: values.current,
-              password: values.password,
-              credential: await hashPassword(values.password),
-            });
-            form.reset();
-          }}
-        >
-          <Field
-            label="Current password"
-            name="current"
-            type="password"
-            autoComplete="current-password"
-          />
-          <Field
-            label="New password (at least 8 characters)"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            maxLength={128}
-          />
-          <Field
-            label="Confirm new password"
-            name="confirm"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            maxLength={128}
-          />
-        </ActionForm>
+        <PasswordForm />
         {user.role === "customer" && (
           <p className="muted account-summary">
             {user.email}

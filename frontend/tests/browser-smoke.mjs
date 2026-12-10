@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { addDays, today } from "../src/data/hotelData.js";
+import { createApiFixture } from "./api-fixture.mjs";
 
 const executable = process.env.CHROME_PATH || [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -22,6 +23,7 @@ const browser = spawn(executable, ["--headless=new", "--disable-gpu", ...(proces
 let socket, protocol, protocolId = 0;
 const pending = new Map();
 const errors = [];
+const apiFixture = await createApiFixture();
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 server.on("error", (error) => errors.push(error.message));
 browser.on("error", (error) => errors.push(error.message));
@@ -52,6 +54,11 @@ const click = (label) => evaluate(`(() => {
 })()`);
 const waitText = (value) => until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`), value);
 const saved = () => evaluate('JSON.parse(localStorage.getItem("acme-hotel-demo-v1"))');
+async function reload() {
+  const previousPage = await evaluate("performance.timeOrigin");
+  await protocol("Page.reload");
+  await until(async () => (await evaluate("performance.timeOrigin")) !== previousPage, "reload navigation");
+}
 try {
   let tab;
   await until(async () => { const list = await (await fetch("http://127.0.0.1:9239/json/list")).json(); tab = list.find((item) => item.type === "page"); return !!tab; }, "Chrome startup");
@@ -62,6 +69,14 @@ try {
     if (process.env.DEBUG_BROWSER === "1") console.log("CDP receive", String(event.data).slice(0, 200));
     const message = JSON.parse(event.data);
     if (message.id) { const waiter = pending.get(message.id); pending.delete(message.id); if (message.error) waiter.reject(new Error(message.error.message)); else waiter.resolve(message.result); }
+    else if (message.method === "Fetch.requestPaused") {
+      const { requestId, request } = message.params;
+      apiFixture.handle(request).then(({ status, body }) => protocol("Fetch.fulfillRequest", {
+        requestId, responseCode: status,
+        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+        body: body ? Buffer.from(JSON.stringify(body)).toString("base64") : "",
+      })).catch((error) => errors.push(error.message));
+    }
     else if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.text);
     else if (message.method === "Log.entryAdded" && message.params.entry.level === "error") errors.push(message.params.entry.text);
   };
@@ -74,11 +89,44 @@ try {
   });
   if (process.env.DEBUG_BROWSER === "1") console.log("Tab", tab.url, await protocol("Browser.getVersion"));
   await protocol("Page.enable");
+  await protocol("Fetch.enable", { patterns: [{ urlPattern: "*/api/*" }] });
   await protocol("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await protocol("Page.navigate", { url: "http://127.0.0.1:5179" });
   await protocol("Runtime.enable"); await protocol("Log.enable");
   await waitText("Welcome back");
-  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("ADMIN PORTAL");
+  assert.equal((await saved()).users[0].mustChangePassword, true);
+  // An existing browser with the starter password must also enter setup.
+  await evaluate(`(() => {
+    const state = JSON.parse(localStorage.getItem("acme-hotel-demo-v1"));
+    delete state.users[0].mustChangePassword;
+    localStorage.setItem("acme-hotel-demo-v1", JSON.stringify(state));
+  })()`);
+  await reload(); await waitText("Welcome back");
+  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("Change your password to continue");
+  assert.equal(await evaluate('!!document.querySelector(".sidebar")'), false);
+  await reload(); await waitText("Change your password to continue");
+  await click("Sign out"); await waitText("Welcome back");
+  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("Change your password to continue");
+  await fill({ current: "wrong", password: "adminpass123", confirm: "adminpass123" }); await click("Update password"); await waitText("Current password is incorrect.");
+  await fill({ current: "admin", confirm: "different123" }); await click("Update password"); await waitText("New passwords must match.");
+  assert.equal((await saved()).users[0].mustChangePassword, true);
+  // An API failure must be shown and must never unlock the dashboard.
+  apiFixture.failPasswordUpdates = true;
+  await fill({ confirm: "adminpass123" }); await click("Update password"); await waitText("Password update unavailable for test");
+  assert.equal((await saved()).users[0].mustChangePassword, true);
+  assert.equal(await evaluate('!!document.querySelector(".sidebar")'), false);
+  apiFixture.failPasswordUpdates = false;
+  await click("Update password"); await waitText("ADMIN PORTAL");
+  assert.equal((await saved()).users[0].mustChangePassword, false);
+  await reload(); await waitText("ADMIN PORTAL");
+  await click("Sign out"); await waitText("Welcome back");
+  await fill({ login: "admin", password: "admin" }); await click("Sign in"); await waitText("Incorrect login or password.");
+  await fill({ password: "adminpass123" }); await click("Sign in"); await waitText("ADMIN PORTAL");
+  // The backend remains authoritative after the local cache is cleared.
+  await evaluate('localStorage.removeItem("acme-hotel-demo-v1")');
+  await reload(); await waitText("ADMIN PORTAL");
+  assert.equal((await saved()).users[0].mustChangePassword, false);
+  assert.equal((await saved()).users[0].credential, undefined);
   await click("⚙Administration"); await waitText("Create employee");
   await fill({ login: "frontdesk", password: "staffpass123", firstName: "Alex", lastName: "Morgan" });
   await click("Create employee account"); await waitText("Employee account created.");
@@ -89,11 +137,11 @@ try {
   await fill({ login: "guestdemo", password: "guestpass123", firstName: "Taylor", lastName: "River", email: "taylor@example.com", address: "123 Demo Street", card: "4111111111111111", expiry: `${Number(day.slice(0,4)) + 2}-12`, crc: "123" });
   await click("Create account"); await waitText("Account created.");
   await fill({ login: "guestdemo", password: "guestpass123" }); await click("Sign in"); await waitText("YOUR SEASIDE STAY");
-  await click("+ New reservation"); await waitText("Confirm reservation");
+  await click("+ New Reservation"); await waitText("Confirm reservation");
   await fill({ start: day, end: addDays(day, 2), view: "Ocean", type: "Single king" });
   await click("Confirm reservation"); await waitText("Reservation successful");
   assert.equal((await saved()).reservations[0].nightlyRates.reduce((sum, line) => sum + line.amount, 0), 40000);
-  await click("+ New reservation"); await waitText("Confirm reservation");
+  await click("+ New Reservation"); await waitText("Confirm reservation");
   await fill({ start: addDays(day, 3), end: addDays(day, 4), view: "Pool", type: "Double queen" });
   await click("Confirm reservation");
   await until(async () => (await saved()).reservations.length === 2, "second booking");
@@ -136,8 +184,8 @@ try {
   const auth = await protocol("Page.captureScreenshot", { format: "png" });
   await writeFile(path.join(profile, "auth-mobile.png"), Buffer.from(auth.data, "base64"));
   // Font services can be unavailable offline; exclude those network-only messages.
-  assert.deepEqual(errors.filter((error) => !/fonts\.(googleapis|gstatic)|ERR_/i.test(error)), []);
-  console.log("PASS: admin setup/pricing, customer registration/booking/cancellation, employee check-in/charges/early checkout, billing, persistence, 60 rooms, floor filtering, and mobile layout.");
+  assert.deepEqual(errors.filter((error) => !/fonts\.(googleapis|gstatic)|ERR_|server responded with a status of (400|401|503)/i.test(error)), []);
+  console.log("PASS: required first admin password change, migration, validation, API failures, persistence without cached credentials, admin setup/pricing, customer registration/booking/cancellation, employee check-in/charges/early checkout, billing, 60 rooms, floor filtering, and mobile layout (isolated API fixture).");
   if (process.env.KEEP_BROWSER_ARTIFACTS === "1") console.log(`Screenshots: ${profile}`);
 } finally {
   if (socket?.readyState === 1 && protocol) { try { await Promise.race([protocol("Browser.close"), delay(1000)]); } catch {} }

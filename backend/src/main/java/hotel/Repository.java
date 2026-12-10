@@ -142,7 +142,7 @@ public class Repository {
     }
 
     /** Data shaped for the React client. Card and CRC values are never returned. */
-    public Map<String, Object> clientState(User requester) {
+    public Map<String, Object> clientState(User requester, boolean mustChangePassword) {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("version", 1);
         String userWhere = requester.role() == Role.CUSTOMER ? " WHERE uid=?" : "";
@@ -153,6 +153,7 @@ public class Repository {
             x.put("id", String.valueOf(rs.getLong("uid")));
             x.put("login", rs.getString("login"));
             x.put("role", rs.getString("role").toLowerCase());
+            x.put("mustChangePassword", rs.getLong("uid") == requester.id() && mustChangePassword);
             x.put("firstName", rs.getString("first_name"));
             x.put("lastName", rs.getString("last_name"));
             x.put("email", rs.getString("email"));

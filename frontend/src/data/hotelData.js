@@ -98,10 +98,33 @@ function positiveCents(value) {
   return value;
 }
 
+export const requiresPasswordChange = (user) => user?.role === "admin" && user.mustChangePassword !== false;
+
+// Upgrade saved accounts without resetting hotel data or an already changed password.
+export async function migrateAccounts(state) {
+  const next = structuredClone(state);
+  for (const user of next.users) {
+    if (user.role === "admin" && user.mustChangePassword === undefined) {
+      user.mustChangePassword = user.credential ? await verifyPassword("admin", user.credential) : true;
+    }
+  }
+  return next;
+}
+
+export async function preparePasswordChange(user, { current, password, confirm }) {
+  // Database accounts omit credentials; the password endpoint verifies them.
+  if (user.credential && !(await verifyPassword(current, user.credential))) throw new Error("Current password is incorrect.");
+  if (typeof password !== "string" || !password.trim() || password.length < 8 || password.length > 128) throw new Error("New password must contain 8 to 128 characters.");
+  if (password !== confirm) throw new Error("New passwords must match.");
+  if (password === current) throw new Error("Choose a different password from your current password.");
+  return hashPassword(password);
+}
+
 // A production API must enforce these rules again inside database transactions.
 export function execute(state, actorId, action, input, day = today()) {
   const next = structuredClone(state);
   const actor = next.users.find((user) => user.id === actorId);
+  if (requiresPasswordChange(actor) && action !== "password") throw new Error("Change your password before continuing.");
   const requireRole = (...roles) => {
     if (!actor || !roles.includes(actor.role))
       throw new Error("You do not have permission to perform this action.");
@@ -164,6 +187,7 @@ export function execute(state, actorId, action, input, day = today()) {
     requireRole("admin", "customer", "employee");
     if (!input.credential) throw new Error("A new password is required.");
     actor.credential = input.credential;
+    actor.mustChangePassword = false;
     message = "Password updated.";
   } else if (action === "rate") {
     requireRole("admin");
@@ -336,6 +360,7 @@ export async function initialState() {
         role: "admin",
         firstName: "Hotel",
         lastName: "Administrator",
+        mustChangePassword: true,
         credential: await hashPassword("admin"),
       },
     ],

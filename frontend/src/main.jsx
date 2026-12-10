@@ -6,10 +6,13 @@ import {
   execute,
   hashPassword,
   initialState,
+  migrateAccounts,
+  requiresPasswordChange,
   today,
   verifyPassword,
 } from "./data/hotelData";
 import { Auth } from "./components/Auth";
+import { FirstLoginPasswordChange } from "./components/PasswordChange";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { Overview } from "./components/Overview";
@@ -63,7 +66,14 @@ function App() {
           raw = localStorage.getItem(KEY) || JSON.stringify(seed);
           localStorage.setItem(KEY, raw);
         }
-        const loaded = readState(raw);
+        const loaded = await migrateAccounts(readState(raw));
+        // Keep migration and password changes subject to the same cross-tab check.
+        if (localStorage.getItem(KEY) !== raw) {
+          if (!disposed) await load();
+          return;
+        }
+        const migrated = JSON.stringify(loaded);
+        if (migrated !== raw) { localStorage.setItem(KEY, migrated); raw = migrated; }
         if (!disposed) {
           snapshot.current = raw;
           stateRef.current = loaded;
@@ -161,6 +171,8 @@ function App() {
         throw new Error(
           "Hotel data changed in another tab. Reload and try again.",
         );
+      // Validate locally before sending a mutation to the server.
+      const outcome = execute(stateRef.current, userId, action, values);
       let reservation;
       if (apiSession || action === "register") {
         if (action === "register")
@@ -232,7 +244,6 @@ function App() {
             }),
           });
       }
-      const outcome = execute(stateRef.current, userId, action, values);
       if (reservation && outcome.result)
         outcome.result.id = String(reservation.id);
       const raw = JSON.stringify(outcome.state);
@@ -298,7 +309,7 @@ function App() {
         lastName: values.lastName,
       }),
     });
-    run("employee", {
+    await run("employee", {
       login: values.login,
       firstName: values.firstName,
       lastName: values.lastName,
@@ -340,9 +351,11 @@ function App() {
     signIn,
     signOut,
     createEmployee,
+    apiSession,
   };
   let content;
   if (!user) content = <Auth />;
+  else if (requiresPasswordChange(user)) content = <FirstLoginPasswordChange />;
   else {
     const permitted =
       user.role === "customer"
